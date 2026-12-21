@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-21
+
+- Follow the GitHub redirect from `Studapart/stud-cli` to `housinganywhere/stud-cli` when installing portable stud. The download still starts at the Studapart API URL, and the redirected API URL is accepted only for that repository.
+
 ## [0.0.2] - 2026-11-12
 
 - Build the release archive with a token that can only read repository contents. The job that creates the GitHub release runs no npm code and holds the only write token, so a compromised build dependency cannot change a release.
