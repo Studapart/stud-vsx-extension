@@ -7,6 +7,7 @@ export const LATEST_RELEASE_URL = 'https://api.github.com/repos/Studapart/stud-c
 export const UPDATE_ARGS = ['update', '--quiet'] as const;
 
 const DOWNLOAD_HOSTS = new Set(['github.com', 'release-assets.githubusercontent.com']);
+const LATEST_RELEASE_PATH = /^\/repos\/(?:Studapart|housinganywhere)\/stud-cli\/releases\/latest$/;
 const VERSION = /^\d+\.\d+\.\d+$/;
 const CHECKSUM_LINE = /^([0-9a-fA-F]{64}) {2}(\S+)$/;
 
@@ -118,12 +119,15 @@ export function planUpdate(link: LinkState): { readonly kind: 'run'; readonly ar
 }
 
 export function allowedDownloadUrl(url: string): boolean {
-  if (url === LATEST_RELEASE_URL) {
-    return true;
-  }
   try {
     const parsed = new URL(url);
-    return parsed.protocol === 'https:' && DOWNLOAD_HOSTS.has(parsed.hostname);
+    if (parsed.protocol !== 'https:') {
+      return false;
+    }
+    if (parsed.hostname === 'api.github.com') {
+      return LATEST_RELEASE_PATH.test(parsed.pathname);
+    }
+    return DOWNLOAD_HOSTS.has(parsed.hostname);
   } catch {
     return false;
   }
