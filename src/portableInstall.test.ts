@@ -114,7 +114,9 @@ test('link classification and download hosts stay inside the portable tree', () 
   assert.equal(classifyLink({ ...managed, resolvedTarget: `${locations.root}-other/stud` }), 'blocked');
   assert.equal(planInstall({ ...offer, link: 'managed', states: ['missing'] }).kind, 'confirm');
   assert.equal(allowedDownloadUrl(LATEST_RELEASE_URL), true);
+  assert.equal(allowedDownloadUrl('https://api.github.com/repos/housinganywhere/stud-cli/releases/latest'), true);
   assert.equal(allowedDownloadUrl('https://api.github.com/repos/other/releases/latest'), false);
+  assert.equal(allowedDownloadUrl('https://api.github.com/repos/housinganywhere/other/releases/latest'), false);
   assert.equal(allowedDownloadUrl('https://release-assets.githubusercontent.com/asset'), true);
   assert.equal(allowedDownloadUrl('http://github.com/Studapart/stud-cli'), false);
   assert.equal(allowedDownloadUrl('https://example.com/stud'), false);
