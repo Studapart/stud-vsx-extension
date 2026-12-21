@@ -14,16 +14,23 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: node
     timeout-minutes: 15
     outputs:
       version: ${{ steps.version.outputs.version }}
       decision: ${{ steps.check.outputs.decision }}
     steps:
       - name: Check out the pushed commit
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Install jq
+        run: |
+          if ! command -v jq >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends jq
+          fi
 
       - name: Read the version
         id: version
@@ -46,15 +53,15 @@ jobs:
           decision="$(bash scripts/release-check.sh "$VERSION" "$TARGET_SHA")"
           printf 'decision=%s\n' "$decision" >> "$GITHUB_OUTPUT"
 
-      - name: Set up Node.js
+      - name: Authenticate npm to the HousingAnywhere registry
         if: steps.check.outputs.decision == 'publish'
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 22
+        uses: housinganywhere/gha-auth/npm@c78e4b09194db55f6706983e0a262fae1c1e35e3
 
       - name: Install dependencies
         if: steps.check.outputs.decision == 'publish'
-        run: npm ci
+        run: |
+          npm config set registry https://europe-west1-npm.pkg.dev/pj-sre/npmjs/
+          npm ci
 
       - name: Build the archive
         if: steps.check.outputs.decision == 'publish'
@@ -62,21 +69,20 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           npm run package
-          mkdir "$RUNNER_TEMP/release"
-          mv "stud-$VERSION.vsix" "$RUNNER_TEMP/release/"
+          mkdir -p .release
+          mv "stud-$VERSION.vsix" .release/
 
-      - name: Upload the release files
+      - name: Save the release archive
         if: steps.check.outputs.decision == 'publish'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: housinganywhere/gcs-cache/save@8764e720947d60c6c8ae44badfe1ab37ecf14351
         with:
-          name: release
-          path: ${{ runner.temp }}/release/stud-${{ steps.version.outputs.version }}.vsix
-          if-no-files-found: error
+          key: vsx-release-${{ github.sha }}-${{ github.run_id }}
+          path: .release/stud-${{ steps.version.outputs.version }}.vsix
 
   publish:
     needs: build
     if: needs.build.outputs.decision == 'publish'
-    runs-on: ubuntu-latest
+    runs-on: node
     timeout-minutes: 10
     permissions:
       contents: write
@@ -85,9 +91,16 @@ jobs:
       TARGET_SHA: ${{ github.sha }}
     steps:
       - name: Check out the pushed commit
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Install jq
+        run: |
+          if ! command -v jq >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends jq
+          fi
 
       - name: Check the release again with the write token
         env:
@@ -100,11 +113,12 @@ jobs:
             exit 1
           fi
 
-      - name: Download the release files
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Restore the release archive
+        uses: housinganywhere/gcs-cache/restore@8764e720947d60c6c8ae44badfe1ab37ecf14351
         with:
-          name: release
-          path: ${{ runner.temp }}/release
+          key: vsx-release-${{ github.sha }}-${{ github.run_id }}
+          path: .release/stud-${{ needs.build.outputs.version }}.vsix
+          fail-on-cache-miss: true
 
       - name: Create the release
         env:
@@ -112,4 +126,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           notes="$(bash scripts/release-notes.sh "$VERSION")"
-          gh release create "v$VERSION" "$RUNNER_TEMP/release/stud-$VERSION.vsix" --target "$TARGET_SHA" --title "v$VERSION" --notes "$notes"
+          gh release create "v$VERSION" ".release/stud-$VERSION.vsix" --target "$TARGET_SHA" --title "v$VERSION" --notes "$notes"

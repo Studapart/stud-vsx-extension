@@ -772,16 +772,17 @@ test('release workflow builds with a read-only token and publishes from its own 
   assert.doesNotMatch(publish, /npm|setup-node/);
   assert.ok(at(build, 'release-check.sh') < at(build, 'npm ci'));
   assert.doesNotMatch(build, /release-notes\.sh/);
-  assert.match(build, /path: \$\{\{ runner\.temp \}\}\/release\/stud-\$\{\{ steps\.version\.outputs\.version \}\}\.vsix/);
+  assert.match(build, /path: \.release\/stud-\$\{\{ steps\.version\.outputs\.version \}\}\.vsix/);
   assert.equal(build.match(/if: steps\.check\.outputs\.decision == 'publish'/g)?.length, 4);
   assert.ok(at(publish, 'release-check.sh') < at(publish, 'release-notes.sh'));
   assert.ok(at(publish, 'release-notes.sh') < at(publish, 'gh release create'));
-  assert.ok(at(publish, 'download-artifact') < at(publish, 'gh release create'));
-  assert.equal(workflow.match(/with:\n {10}name: release\n/g)?.length, 2);
+  assert.ok(at(publish, 'gcs-cache/restore') < at(publish, 'gh release create'));
+  assert.match(workflow, /runs-on: node/);
+  assert.doesNotMatch(workflow, /upload-artifact|download-artifact|setup-node|ubuntu-latest/);
   assert.match(publish, /notes="\$\(bash scripts\/release-notes\.sh "\$VERSION"\)"/);
   assert.match(
     publish,
-    /gh release create "v\$VERSION" "\$RUNNER_TEMP\/release\/stud-\$VERSION\.vsix" --target "\$TARGET_SHA" --title "v\$VERSION" --notes "\$notes"/,
+    /gh release create "v\$VERSION" "\.release\/stud-\$VERSION\.vsix" --target "\$TARGET_SHA" --title "v\$VERSION" --notes "\$notes"/,
   );
   assert.doesNotMatch(workflow, /--notes-file|release-notes\.md/);
   assert.equal(workflow.match(/persist-credentials: false/g)?.length, workflow.match(/actions\/checkout@/g)?.length);
@@ -808,11 +809,13 @@ test('pull requests into develop run the tests and linters and never publish', (
   assert.doesNotMatch(ci, /\n {2}push:/);
   assert.match(ci, /^permissions:\n {2}contents: read$/m);
   assert.doesNotMatch(ci, /contents: write|gh release|upload-artifact|download-artifact/);
-  assert.match(ci, /node-version: 18/);
+  assert.match(ci, /runs-on: node/);
+  assert.doesNotMatch(ci, /setup-node|ubuntu-latest|node-version: 18/);
   assert.match(ci, /npm test/);
   assert.match(ci, /npm run package/);
-  assert.match(ci, /rhysd\/actionlint@sha256:[0-9a-f]{64}/);
+  assert.match(ci, /europe-west1-docker\.pkg\.dev\/pj-sre\/docker\/rhysd\/actionlint@sha256:[0-9a-f]{64}/);
   assert.match(ci, /--entrypoint shellcheck/);
+  assert.match(ci, /europe-west1-npm\.pkg\.dev\/pj-sre\/npmjs\//);
   assert.equal(ci.match(/persist-credentials: false/g)?.length, ci.match(/actions\/checkout@/g)?.length);
   assertActionsPinned(ci);
 });
